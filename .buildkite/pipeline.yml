@@ -7,15 +7,15 @@ steps:
         command: ".buildkite/build.sh"
         artifact_paths:
           - "build-*/*"
-        agents:
-          queue: default
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/amd64
       - label: "build deb (arm64)"
         key: deb-arm64
         command: ".buildkite/build.sh"
         artifact_paths:
           - "build-*/*"
-        agents:
-          queue: default_arm64
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/arm64
 
   - group: ":python: Build wheel"
     steps:
@@ -31,8 +31,8 @@ steps:
           docker#v5.13.0:
             image: "${ECR}/kx-base-py314-build:master.latest"
             workdir: /src/
-        agents:
-          queue: default
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/amd64
       - label: "build wheel (arm64)"
         depends_on: deb-arm64
         command: ".buildkite/build_wheel.sh"
@@ -45,8 +45,8 @@ steps:
           docker#v5.13.0:
             image: "${ECR}/kx-base-py314-build:master.latest"
             workdir: /src/
-        agents:
-          queue: default_arm64
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/arm64
 
   - wait: ~
 
