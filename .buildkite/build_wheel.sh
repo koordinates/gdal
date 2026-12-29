@@ -41,6 +41,15 @@ PIN
 apt-get update -qq
 # apt rather than dpkg -i, so an unsatisfiable dependency fails here and says why.
 apt-get install -y -qq --no-install-recommends ${SRCDIR}/build-*/*.deb
+# The arm64 debs are cross-compiled and untested, so check that libgdal loads.
+gdalinfo --version
+FORMATS=$(gdalinfo --formats; ogrinfo --formats)
+for driver in HDF5 JPEGXL KEA PDF Parquet PostgreSQL; do
+  if ! grep -q "^ *${driver} -" <<<"${FORMATS}"; then
+    echo "The ${driver} driver is missing" >&2
+    exit 1
+  fi
+done
 
 echo "--- Installing build dependencies ..."
 apt-get install -y -qq swig

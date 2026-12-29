@@ -39,6 +39,12 @@ BUILD_CONTAINER="build-${BUILDKITE_JOB_ID}"
 # the gdal fuzzer tests still run (fuzzers/tests)
 rm -rf ./autotest
 
+if [ -n "${CROSS_ARCH-}" ]; then
+  BUILD_COMMAND=(.buildkite/cross_build.sh "${CROSS_ARCH}")
+else
+  BUILD_COMMAND=(/kx/buildscripts/build_binary_package.sh -uc -us)
+fi
+
 echo "--- Building debian packages ..."
 # Uses a docker volume for ccache
 time docker run \
@@ -48,7 +54,7 @@ time docker run \
   -e CCACHE_DIR=/ccache \
   -w "/kx/source" \
   "${ECR}/trixiebuild:master.latest" \
-  /kx/buildscripts/build_binary_package.sh -uc -us
+  "${BUILD_COMMAND[@]}"
 
 echo "--- Signing debian archives ..."
 # Unquoted, so the glob is expanded here: docker doesn't run a shell, and
