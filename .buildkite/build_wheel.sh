@@ -59,6 +59,10 @@ if [ "${CROSS_ARCH-}" = arm64 ]; then
     dpkg-deb -x "${deb}" "${SYSROOT}"
   done
 
+  # On PATH, because setup.py drops its --gdal-config option when bdist_wheel
+  # sets up build_ext again to list the sources.
+  ln -s "${SYSROOT}/usr/bin/gdal-config" /usr/local/bin/gdal-config
+
   # Make setuptools compile, link and name everything for arm64.
   cp "${SYSROOT}/usr/lib/python3.14/_sysconfigdata__linux_${TRIPLET}.py" "${WORKDIR}/"
   CROSS_ENV=(
@@ -70,7 +74,6 @@ if [ "${CROSS_ARCH-}" = arm64 ]; then
   )
   BUILD_EXT_ARGS=(
     build_ext
-    "--gdal-config=${SYSROOT}/usr/bin/gdal-config"
     "--include-dirs=${SYSROOT}/usr/include/gdal:${SYSROOT}/usr/include/python3.14:${SYSROOT}/usr/include"
     "--library-dirs=${SYSROOT}/usr/lib/${TRIPLET}"
   )
