@@ -7,6 +7,10 @@
 # Installs the debs, runs SWIG to generate Python bindings, then builds a
 # wheel that links against the installed libgdal.
 #
+# With CROSS_ARCH=arm64, cross-compiles the wheel in an amd64 container. The
+# arm64 debs are only unpacked, for their headers and libgdal, so nothing from
+# them gets run.
+#
 set -eu
 
 if [ -n "${KX_BUILD_DEBUG-}" ]; then
@@ -38,9 +42,43 @@ Package: *
 Pin: release l=kx-proposed trixie
 Pin-Priority: 100
 PIN
-apt-get update -qq
-# apt rather than dpkg -i, so an unsatisfiable dependency fails here and says why.
-apt-get install -y -qq --no-install-recommends ${SRCDIR}/build-*/*.deb
+CROSS_ENV=()
+BUILD_EXT_ARGS=()
+if [ "${CROSS_ARCH-}" = arm64 ]; then
+  SYSROOT="${WORKDIR}/sysroot"
+  TRIPLET=aarch64-linux-gnu
+  mkdir -p "${SYSROOT}" "${WORKDIR}/debs"
+
+  dpkg --add-architecture arm64
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends "g++-${TRIPLET}"
+  # Python's arm64 headers and build settings.
+  (cd "${WORKDIR}/debs" && apt-get download -q libpython-3.14-dev:arm64 libpython-3.14-minimal:arm64)
+  for deb in "${WORKDIR}"/debs/*.deb "${SRCDIR}"/build-*/libgdal*_arm64.deb; do
+    case "${deb}" in *-dbgsym_*) continue ;; esac
+    dpkg-deb -x "${deb}" "${SYSROOT}"
+  done
+
+  # Make setuptools compile, link and name everything for arm64.
+  cp "${SYSROOT}/usr/lib/python3.14/_sysconfigdata__linux_${TRIPLET}.py" "${WORKDIR}/"
+  CROSS_ENV=(
+    "PYTHONPATH=${WORKDIR}"
+    "_PYTHON_HOST_PLATFORM=linux-aarch64"
+    "_PYTHON_SYSCONFIGDATA_NAME=_sysconfigdata__linux_${TRIPLET}"
+    "CC=${TRIPLET}-gcc"
+    "CXX=${TRIPLET}-g++"
+  )
+  BUILD_EXT_ARGS=(
+    build_ext
+    "--gdal-config=${SYSROOT}/usr/bin/gdal-config"
+    "--include-dirs=${SYSROOT}/usr/include/gdal:${SYSROOT}/usr/include/python3.14:${SYSROOT}/usr/include"
+    "--library-dirs=${SYSROOT}/usr/lib/${TRIPLET}"
+  )
+else
+  apt-get update -qq
+  # apt rather than dpkg -i, so an unsatisfiable dependency fails here and says why.
+  apt-get install -y -qq --no-install-recommends ${SRCDIR}/build-*/*.deb
+fi
 
 echo "--- Installing build dependencies ..."
 apt-get install -y -qq swig
@@ -107,7 +145,21 @@ sed \
 
 echo "--- Building wheel ..."
 cd "${WORKDIR}"
-${PYTHON} setup.py bdist_wheel
+env "${CROSS_ENV[@]}" "${PYTHON}" setup.py "${BUILD_EXT_ARGS[@]}" bdist_wheel
+
+if [ "${CROSS_ARCH-}" = arm64 ]; then
+  for module in $(find build -name '*.so'); do
+    case "${module}" in
+      *".cpython-314-${TRIPLET}.so") ;;
+      *) echo "${module} isn't named for arm64" >&2; exit 1 ;;
+    esac
+    if ! "${TRIPLET}-readelf" -h "${module}" | grep -q AArch64; then
+      echo "${module} isn't built for arm64" >&2
+      exit 1
+    fi
+  done
+  ls dist/gdal-*-linux_aarch64.whl
+fi
 
 echo "--- Copying wheel to output ..."
 mkdir -p "${SRCDIR}/dist"

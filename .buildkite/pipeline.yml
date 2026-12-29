@@ -15,7 +15,9 @@ steps:
         artifact_paths:
           - "build-*/*"
         env:
-          DOCKER_DEFAULT_PLATFORM: linux/arm64
+          # Cross-compiled in an amd64 container.
+          DOCKER_DEFAULT_PLATFORM: linux/amd64
+          CROSS_ARCH: arm64
 
   - group: ":python: Build wheel"
     steps:
@@ -45,13 +47,18 @@ steps:
           docker#v5.13.0:
             image: "${ECR}/kx-base-py314-build:master.latest"
             workdir: /src/
+            environment:
+              - CROSS_ARCH
         env:
-          DOCKER_DEFAULT_PLATFORM: linux/arm64
+          # Cross-compiled in an amd64 container.
+          DOCKER_DEFAULT_PLATFORM: linux/amd64
+          CROSS_ARCH: arm64
 
   - wait: ~
 
   - label: ":debian: Publish debs"
     command: ".buildkite/publish-deb.sh"
+    branches: "kx-*"
     retry:
       automatic: true
     plugins:
@@ -67,6 +74,7 @@ steps:
 
   - label: ":rocket: Publish wheels"
     command: ".buildkite/publish-wheel.sh"
+    branches: "kx-*"
     retry:
       automatic: true
     plugins:
